@@ -125,6 +125,28 @@ Second \"item\" text"</string>
     <string name="morphe_share_copy_link_button_success">Link copied to clipboard</string>
     <string name="morphe_share_copy_link_with_timestamp_button_success">Link with timestamp copied to clipboard</string>
 
+    <!-- interaction.bookmarks.videoBookmarksButtonPatch -->
+    <string name="morphe_video_bookmarks_button_title">Show Video bookmarks button</string>
+    <string name="morphe_video_bookmarks_button_summary">Tap to save the current timestamp (keeps up to 4), tap and hold to open the bookmark HUD</string>
+    <string name="morphe_video_bookmarks_hud_title">Bookmarks</string>
+    <string name="morphe_video_bookmarks_hud_save_now">+ Save</string>
+    <string name="morphe_video_bookmarks_hud_count">%1$d / %2$d</string>
+    <string name="morphe_video_bookmarks_hud_full_tag">Oldest • auto-replace</string>
+    <string name="morphe_video_bookmarks_hud_tap_to_seek">Tap to jump</string>
+    <string name="morphe_video_bookmarks_hud_empty_title">No bookmarks yet</string>
+    <string name="morphe_video_bookmarks_hud_empty_hint">Tap the bookmark button to save up to 4 timestamps</string>
+    <string name="morphe_video_bookmarks_hud_footer">Tap a timestamp to seek • Auto-replaces oldest at 4</string>
+    <string name="morphe_video_bookmarks_hud_clear_all">Clear all</string>
+    <string name="morphe_video_bookmarks_saved">Saved %1$s  •  %2$d/%3$d</string>
+    <string name="morphe_video_bookmarks_saved_replaced">Saved %1$s  •  replaced %2$s</string>
+    <string name="morphe_video_bookmarks_already_saved">%1$s already saved  •  %2$d/%3$d</string>
+    <string name="morphe_video_bookmarks_seeked">Jumped to %1$s</string>
+    <string name="morphe_video_bookmarks_no_video">Play a video first to use bookmarks</string>
+    <string name="morphe_video_bookmarks_video_changed">Video changed, please reopen bookmarks</string>
+    <string name="morphe_video_bookmarks_seek_failed">Could not seek right now, please try again</string>
+    <string name="morphe_video_bookmarks_cleared">Cleared all bookmarks for this video</string>
+    <string name="morphe_video_bookmarks_deleted">Removed %1$s</string>
+
     <!-- interaction.doubletap.disableDoubleTapActionsPatch -->
     <string name="morphe_disable_chapter_skip_double_tap_title">Disable double-tap chapter skip</string>
     <string name="morphe_disable_chapter_skip_double_tap_summary">Disables the two-finger double-tap gesture that skips chapters, which may be accidentally triggered with one finger</string>

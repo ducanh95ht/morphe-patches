@@ -117,6 +117,27 @@ Second \"item\" text"</string>
   <string name="morphe_copy_video_link_with_timestamp_button_summary">Đảo chức năng giữa bấm và bấm giữ của nút “Sao chép liên kết video”</string>
   <string name="morphe_share_copy_link_button_success">Đã sao chép liên kết vào bảng nhớ tạm</string>
   <string name="morphe_share_copy_link_with_timestamp_button_success">Đã sao chép liên kết với dấu thời gian vào bảng nhớ tạm</string>
+  <!-- interaction.bookmarks.videoBookmarksButtonPatch -->
+  <string name="morphe_video_bookmarks_button_title">Hiện nút Bookmark mốc thời gian</string>
+  <string name="morphe_video_bookmarks_button_summary">Chạm để lưu mốc hiện tại (tối đa 4 mốc), nhấn giữ để mở giao diện HUD danh sách</string>
+  <string name="morphe_video_bookmarks_hud_title">Bookmarks</string>
+  <string name="morphe_video_bookmarks_hud_save_now">+ Lưu</string>
+  <string name="morphe_video_bookmarks_hud_count">%1$d / %2$d</string>
+  <string name="morphe_video_bookmarks_hud_full_tag">Cũ nhất • tự thay</string>
+  <string name="morphe_video_bookmarks_hud_tap_to_seek">Chạm để tua</string>
+  <string name="morphe_video_bookmarks_hud_empty_title">Chưa có mốc nào</string>
+  <string name="morphe_video_bookmarks_hud_empty_hint">Chạm nút Bookmark để lưu (tự thay mốc cũ khi đủ 4)</string>
+  <string name="morphe_video_bookmarks_hud_footer">Chạm mốc để tua • Tự xóa mốc cũ khi đủ 4</string>
+  <string name="morphe_video_bookmarks_hud_clear_all">Xóa hết</string>
+  <string name="morphe_video_bookmarks_saved">Đã lưu %1$s  •  %2$d/%3$d</string>
+  <string name="morphe_video_bookmarks_saved_replaced">Đã lưu %1$s  •  thay mốc cũ %2$s</string>
+  <string name="morphe_video_bookmarks_already_saved">Mốc %1$s đã có sẵn  •  %2$d/%3$d</string>
+  <string name="morphe_video_bookmarks_seeked">Đã tua tới %1$s</string>
+  <string name="morphe_video_bookmarks_no_video">Hãy mở và phát video trước khi lưu mốc</string>
+  <string name="morphe_video_bookmarks_video_changed">Video đã đổi, hãy mở lại danh sách mốc</string>
+  <string name="morphe_video_bookmarks_seek_failed">Chưa thể tua video, hãy thử lại</string>
+  <string name="morphe_video_bookmarks_cleared">Đã xóa toàn bộ mốc của video này</string>
+  <string name="morphe_video_bookmarks_deleted">Đã xóa mốc %1$s</string>
   <!-- interaction.doubletap.disableDoubleTapActionsPatch -->
   <string name="morphe_disable_chapter_skip_double_tap_title">Tắt chạm hai lần để bỏ qua chương</string>
   <string name="morphe_disable_chapter_skip_double_tap_summary">Tắt cử chỉ chạm bằng hai ngón để chuyển chương, tránh vô tình kích hoạt bằng một ngón</string>

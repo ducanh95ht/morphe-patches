@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt">
+
+    <aapt:attr name="android:drawable">
+        <vector
+            android:width="24dp"
+            android:height="24dp"
+            android:viewportWidth="24"
+            android:viewportHeight="24">
+            <group
+                android:name="icon_group"
+                android:pivotX="12"
+                android:pivotY="12">
+                <path
+                    android:fillColor="#00000000"
+                    android:pathData="M7.2,4.4 L16.8,4.4 C17.68,4.4 18.4,5.12 18.4,6.0 L18.4,19.6 L12,15.95 L5.6,19.6 L5.6,6.0 C5.6,5.12 6.32,4.4 7.2,4.4 Z"
+                    android:strokeWidth="1.45"
+                    android:strokeColor="@android:color/white"
+                    android:strokeLineCap="round"
+                    android:strokeLineJoin="round" />
+                <path
+                    android:fillColor="#00000000"
+                    android:pathData="M12,7.9 L12,12.5 M9.7,10.2 L14.3,10.2"
+                    android:strokeWidth="1.45"
+                    android:strokeColor="@android:color/white"
+                    android:strokeLineCap="round" />
+            </group>
+        </vector>
+    </aapt:attr>
+
+    <target android:name="icon_group">
+        <aapt:attr name="android:animation">
+            <set android:ordering="together">
+                <objectAnimator
+                    android:propertyName="scaleX"
+                    android:duration="140"
+                    android:valueFrom="1.0"
+                    android:valueTo="1.2"
+                    android:interpolator="@android:interpolator/overshoot" />
+
+                <objectAnimator
+                    android:propertyName="scaleY"
+                    android:duration="140"
+                    android:valueFrom="1.0"
+                    android:valueTo="1.2"
+                    android:interpolator="@android:interpolator/overshoot" />
+
+                <objectAnimator
+                    android:propertyName="scaleX"
+                    android:duration="150"
+                    android:startOffset="140"
+                    android:valueFrom="1.2"
+                    android:valueTo="1.0"
+                    android:interpolator="@android:interpolator/anticipate_overshoot" />
+
+                <objectAnimator
+                    android:propertyName="scaleY"
+                    android:duration="150"
+                    android:startOffset="140"
+                    android:valueFrom="1.2"
+                    android:valueTo="1.0"
+                    android:interpolator="@android:interpolator/anticipate_overshoot" />
+            </set>
+        </aapt:attr>
+    </target>
+</animated-vector>
