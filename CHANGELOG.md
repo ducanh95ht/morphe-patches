@@ -1,3 +1,9 @@
+## [2.7.0](https://github.com/ducanh95ht/morphe-patches/compare/v2.6.0...v2.7.0) (2026-12-07)
+
+### ✨ New Features
+
+* **X:** Add Video swipe to seek gesture patch with floating HUD ([c990574](https://github.com/ducanh95ht/morphe-patches/commit/c9905740c462d121f9898d7ff337a79fd54e73bc))
+
 ## [2.6.0](https://github.com/ducanh95ht/morphe-patches/compare/v2.5.0...v2.6.0) (2026-12-07)
 
 ### ✨ New Features

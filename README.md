@@ -35,7 +35,7 @@ All modifications made by Morphe, along with their dates, can be found in the Gi
 ## 🩹 Patches list
 
 <!-- PATCHES_START -->
-> **[v2.6.0](https://github.com/ducanh95ht/morphe-patches/releases/tag/v2.6.0)**&nbsp;&nbsp;•&nbsp;&nbsp;`main`&nbsp;&nbsp;•&nbsp;&nbsp;290 patches total
+> **[v2.7.0](https://github.com/ducanh95ht/morphe-patches/releases/tag/v2.7.0)**&nbsp;&nbsp;•&nbsp;&nbsp;`main`&nbsp;&nbsp;•&nbsp;&nbsp;291 patches total
 <details>
 <summary>📦 YouTube Music&nbsp;&nbsp;•&nbsp;&nbsp;67 patches</summary>
 <br>
@@ -360,6 +360,16 @@ All modifications made by Morphe, along with their dates, can be found in the Gi
 | [Theme](#theme) | Adds options to change the background, secondary background and accent colors of the light and dark themes, to use the wallpaper colors, and to color the Reddit logo. This patch works with Reddit 2026.37.0 and newer. |  |
 | [Video picture-in-picture](#video-picture-in-picture) | Adds options to continue a playing full screen video in a small window or in the background when you leave the app. This patch works with Reddit 2026.45.0 and newer. |  |
 | [Video playback speed](#video-playback-speed) | Adds an option to show Reddit's playback speed controls in the full-screen video player. This patch works with Reddit 2026.40.0 and newer. |  |
+
+</details>
+
+<details>
+<summary>📦 X&nbsp;&nbsp;•&nbsp;&nbsp;1 patch</summary>
+<br>
+
+| 💊&nbsp;Patch | 📜&nbsp;Description | ⚙️&nbsp;Options |
+|----------|----------------|-----------|
+| [Video swipe to seek](#video-swipe-to-seek) | Keeps native horizontal swipe in the top 1/3 of X video players and turns horizontal swipe in the bottom 2/3 into seek-on-release with a floating HUD. |  |
 
 </details>
 

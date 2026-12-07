@@ -1,8 +1,8 @@
 {
-  "created_at": "2026-12-07T16:21:56",
-  "description": "## [2.6.0](https://github.com/ducanh95ht/morphe-patches/compare/v2.5.0...v2.6.0) (2026-12-07)\n\n### ✨ New Features\n\n* **YouTube:** Add Video bookmarks patch with dark-glass HUD and 4-slot auto-eviction ([4ec3c14](https://github.com/ducanh95ht/morphe-patches/commit/4ec3c14bab1a65edae164bb9e0b6eab9f5ac4c54))",
-  "download_url": "https://github.com/ducanh95ht/morphe-patches/releases/download/v2.6.0/patches-2.6.0.mpp",
+  "created_at": "2026-12-07T16:36:36",
+  "description": "## [2.7.0](https://github.com/ducanh95ht/morphe-patches/compare/v2.6.0...v2.7.0) (2026-12-07)\n\n### ✨ New Features\n\n* **X:** Add Video swipe to seek gesture patch with floating HUD ([c990574](https://github.com/ducanh95ht/morphe-patches/commit/c9905740c462d121f9898d7ff337a79fd54e73bc))",
+  "download_url": "https://github.com/ducanh95ht/morphe-patches/releases/download/v2.7.0/patches-2.7.0.mpp",
   "signature_download_url": "",
-  "version": "2.6.0",
+  "version": "2.7.0",
   "public_key": "5VOG2YaIOEKBOWFHlU5RBSxvBbxzmb9Mvid2tk+xWro="
 }
