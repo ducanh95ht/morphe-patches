@@ -1,3 +1,9 @@
+## [2.6.0](https://github.com/ducanh95ht/morphe-patches/compare/v2.5.0...v2.6.0) (2026-12-07)
+
+### ✨ New Features
+
+* **YouTube:** Add Video bookmarks patch with dark-glass HUD and 4-slot auto-eviction ([4ec3c14](https://github.com/ducanh95ht/morphe-patches/commit/4ec3c14bab1a65edae164bb9e0b6eab9f5ac4c54))
+
 ## [2.5.0](https://github.com/MorpheApp/morphe-patches/compare/v2.4.0...v2.5.0) (2026-12-04)
 
 ### ✨ New Features
