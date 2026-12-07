@@ -10,17 +10,11 @@ package app.morphe.extension.xgestures;
 import android.app.Activity;
 import android.content.Context;
 import android.content.ContextWrapper;
-import android.graphics.Color;
-import android.graphics.Typeface;
-import android.graphics.drawable.ColorDrawable;
-import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.util.DisplayMetrics;
 import android.util.Log;
-import android.util.TypedValue;
-import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
@@ -28,9 +22,6 @@ import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.view.ViewParent;
 import android.view.Window;
-import android.view.animation.DecelerateInterpolator;
-import android.widget.LinearLayout;
-import android.widget.PopupWindow;
 import android.widget.SeekBar;
 import android.widget.TextView;
 
@@ -46,7 +37,9 @@ import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Runtime touch dispatcher and floating dark-glass seek HUD for X fullscreen video players.
+ * Runtime touch dispatcher for X fullscreen video players.
+ * Drives X's native SeekBar and native timestamp text directly (no custom HUD),
+ * temporarily revealing hidden controls during swipe and committing seek on release.
  *
  * Return codes for {@link #onDispatchTouchEvent(Activity, MotionEvent)}:
  * <ul>
@@ -64,15 +57,7 @@ public final class XVideoSwipeController {
     public static final int ACTION_CONSUME = 1;
     public static final int ACTION_CONSUME_AND_CANCEL_SUPER = 2;
 
-    private static final int COLOR_HUD_TOP = 0xEB151822;
-    private static final int COLOR_HUD_BOTTOM = 0xF20D0F16;
-    private static final int COLOR_HUD_BORDER = 0x33FFFFFF;
-    private static final int COLOR_ACCENT_FWD = 0xFF1D9BF0;
-    private static final int COLOR_ACCENT_BWD = 0xFFFF5A5F;
-    private static final int COLOR_ACCENT_ZERO = 0xCCFFFFFF;
-    private static final int COLOR_TEXT_PRIMARY = 0xFFFFFFFF;
-    private static final int COLOR_TEXT_MUTED = 0x99FFFFFF;
-    private static final int COLOR_TRACK_BG = 0x26FFFFFF;
+    private static final long REVEAL_RESTORE_DELAY_MS = 650L;
 
     private static final Handler MAIN_HANDLER = new Handler(Looper.getMainLooper());
     private static final Map<Class<?>, Method> SEEK_METHOD_CACHE = new ConcurrentHashMap<>();
@@ -82,25 +67,45 @@ public final class XVideoSwipeController {
         final WeakReference<View> controlViewRef;
         WeakReference<SeekBar> seekBarRef;
         WeakReference<Object> playerRef;
+        WeakReference<SeekBar.OnSeekBarChangeListener> listenerRef;
         long positionMs = -1L;
         long durationMs = 0L;
         long lastUpdatedMs = 0L;
 
-        PlayerSession(View controlView, @Nullable SeekBar seekBar, @Nullable Object player) {
+        PlayerSession(
+                View controlView,
+                @Nullable SeekBar seekBar,
+                @Nullable Object player,
+                @Nullable SeekBar.OnSeekBarChangeListener listener
+        ) {
             this.controlViewRef = new WeakReference<>(controlView);
             this.seekBarRef = new WeakReference<>(seekBar);
             this.playerRef = new WeakReference<>(player);
+            this.listenerRef = new WeakReference<>(listener);
+        }
+    }
+
+    private static final class RevealBackup {
+        final WeakReference<View> viewRef;
+        final int originalVisibility;
+        final float originalAlpha;
+
+        RevealBackup(View view) {
+            this.viewRef = new WeakReference<>(view);
+            this.originalVisibility = view.getVisibility();
+            this.originalAlpha = view.getAlpha();
         }
     }
 
     private static final class ActivityState {
         final List<PlayerSession> sessions = new ArrayList<>();
         final XVideoSwipeGesture gesture = new XVideoSwipeGesture();
+        final List<RevealBackup> revealedViews = new ArrayList<>();
         @Nullable
         PlayerSession activeGestureSession;
-        int gestureOrientation = -1;
         @Nullable
-        HudOverlay hud;
+        Runnable pendingRestore;
+        int gestureOrientation = -1;
     }
 
     private XVideoSwipeController() {
@@ -109,7 +114,12 @@ public final class XVideoSwipeController {
     /**
      * Injection point from X video progress controllers.
      */
-    public static void bindPlayer(@Nullable View controlView, @Nullable SeekBar seekBar, @Nullable Object player) {
+    public static void bindPlayer(
+            @Nullable View controlView,
+            @Nullable SeekBar seekBar,
+            @Nullable Object player,
+            @Nullable SeekBar.OnSeekBarChangeListener seekListener
+    ) {
         if (controlView == null) {
             return;
         }
@@ -128,10 +138,11 @@ public final class XVideoSwipeController {
 
             PlayerSession session = findSessionByControlView(state, controlView);
             if (session == null) {
-                session = new PlayerSession(controlView, seekBar, player);
+                session = new PlayerSession(controlView, seekBar, player, seekListener);
                 state.sessions.add(session);
             } else {
                 session.seekBarRef = new WeakReference<>(seekBar);
+                session.listenerRef = new WeakReference<>(seekListener);
                 Object previousPlayer = session.playerRef.get();
                 if (previousPlayer != player) {
                     session.playerRef = new WeakReference<>(player);
@@ -149,24 +160,30 @@ public final class XVideoSwipeController {
     }
 
     /**
-     * Injection point from X video progress controllers on every progress update.
+     * Injection point from X video progress controllers on every playback progress tick.
+     *
+     * @return {@code true} if the user is actively swipe-scrubbing this control view so X should
+     *         skip overwriting the native SeekBar and timestamp text until finger release.
      */
-    public static void updateProgress(@Nullable View controlView, long positionMs, long durationMs) {
+    public static boolean onProgressUpdate(@Nullable View controlView, long positionMs, long durationMs) {
         if (controlView == null) {
-            return;
+            return false;
         }
         try {
             Activity activity = findActivity(controlView.getContext());
             if (activity == null) {
-                return;
+                return false;
             }
             ActivityState state = ACTIVITY_STATES.get(activity);
             if (state == null) {
-                return;
+                return false;
             }
             PlayerSession session = findSessionByControlView(state, controlView);
             if (session == null) {
-                return;
+                return false;
+            }
+            if (state.gesture.isSeeking() && state.activeGestureSession == session) {
+                return true;
             }
             if (durationMs > 0L && positionMs >= 0L) {
                 session.positionMs = positionMs;
@@ -175,8 +192,10 @@ public final class XVideoSwipeController {
             } else if (durationMs <= 0L) {
                 session.durationMs = 0L;
             }
+            return false;
         } catch (Exception ex) {
-            Log.e(TAG, "updateProgress failure", ex);
+            Log.e(TAG, "onProgressUpdate failure", ex);
+            return false;
         }
     }
 
@@ -219,7 +238,10 @@ public final class XVideoSwipeController {
                     state.gesture.reset();
                     state.activeGestureSession = null;
                     state.gestureOrientation = orientation;
-                    hideHudImmediate(state);
+
+                    if (!XVideoSwipeSettings.isEnabled(activity)) {
+                        return ACTION_PASS;
+                    }
 
                     PlayerSession session = findActiveOnScreenSession(activity, state);
                     if (session == null) {
@@ -246,7 +268,9 @@ public final class XVideoSwipeController {
                             touchSlop,
                             dm.xdpi,
                             dm.densityDpi,
-                            XVideoSwipeGesture.DEFAULT_SECONDS_PER_CM,
+                            XVideoSwipeSettings.getSecondsPerCm(activity),
+                            XVideoSwipeSettings.getTopZonePercent(activity),
+                            XVideoSwipeSettings.isInvertDirection(activity),
                             session.positionMs,
                             session.durationMs
                     );
@@ -279,7 +303,13 @@ public final class XVideoSwipeController {
                         boolean lockedSeek = state.gesture.move(event.getRawX(), event.getRawY());
                         if (lockedSeek && state.gesture.isSeeking()) {
                             performSubtleHaptic(activity);
-                            updateHud(activity, state);
+                            PlayerSession session = state.activeGestureSession;
+                            if (session != null) {
+                                if (XVideoSwipeSettings.isRevealControls(activity)) {
+                                    revealNativeControlsForScrub(state, session);
+                                }
+                                syncNativeScrubberPreview(session, state.gesture);
+                            }
                             return ACTION_CONSUME_AND_CANCEL_SUPER;
                         }
                         if (!state.gesture.isPending()) {
@@ -289,7 +319,10 @@ public final class XVideoSwipeController {
                     }
                     if (state.gesture.isSeeking()) {
                         state.gesture.move(event.getRawX(), event.getRawY());
-                        updateHud(activity, state);
+                        PlayerSession session = state.activeGestureSession;
+                        if (session != null) {
+                            syncNativeScrubberPreview(session, state.gesture);
+                        }
                         return ACTION_CONSUME;
                     }
                     return ACTION_PASS;
@@ -299,21 +332,28 @@ public final class XVideoSwipeController {
                     if (state.gesture.isSeeking()) {
                         long targetMs = state.gesture.getTargetPosition();
                         PlayerSession session = state.activeGestureSession;
+                        int seekBarProgress = -1;
+                        if (session != null) {
+                            SeekBar sb = session.seekBarRef.get();
+                            if (sb != null && sb.getMax() > 0) {
+                                seekBarProgress = state.gesture.toSeekBarProgress(sb.getMax());
+                            }
+                        }
                         state.gesture.reset();
                         state.activeGestureSession = null;
                         state.gestureOrientation = -1;
 
-                        if (session != null && commitSeek(session, targetMs)) {
+                        if (session != null && commitSeek(session, targetMs, seekBarProgress)) {
                             performSubtleHaptic(activity);
                         }
-                        fadeOutHud(state);
+                        scheduleRestoreRevealedControls(state);
                         return ACTION_CONSUME;
                     }
                     if (state.gesture.isCancelled()) {
                         state.gesture.reset();
                         state.activeGestureSession = null;
                         state.gestureOrientation = -1;
-                        hideHudImmediate(state);
+                        restoreRevealedControlsImmediate(state);
                         return ACTION_CONSUME;
                     }
                     state.gesture.reset();
@@ -323,10 +363,15 @@ public final class XVideoSwipeController {
                 }
 
                 case MotionEvent.ACTION_CANCEL -> {
+                    PlayerSession session = state.activeGestureSession;
+                    boolean wasSeeking = state.gesture.isSeeking();
                     state.gesture.reset();
                     state.activeGestureSession = null;
                     state.gestureOrientation = -1;
-                    hideHudImmediate(state);
+                    if (wasSeeking && session != null) {
+                        restoreNativeScrubberToActualPosition(session);
+                    }
+                    restoreRevealedControlsImmediate(state);
                     return ACTION_PASS;
                 }
 
@@ -343,12 +388,191 @@ public final class XVideoSwipeController {
     }
 
     private static void cancelActiveGesture(ActivityState state) {
+        PlayerSession session = state.activeGestureSession;
         state.gesture.cancel();
         state.activeGestureSession = null;
-        hideHudImmediate(state);
+        if (session != null) {
+            restoreNativeScrubberToActualPosition(session);
+        }
+        restoreRevealedControlsImmediate(state);
     }
 
-    private static boolean commitSeek(PlayerSession session, long targetMs) {
+    /**
+     * Drives X's native SeekBar and invokes X's own OnSeekBarChangeListener.onProgressChanged(..., true)
+     * so X's native timestamp text updates live without committing seekTo until finger release.
+     */
+    private static void syncNativeScrubberPreview(PlayerSession session, XVideoSwipeGesture gesture) {
+        SeekBar seekBar = session.seekBarRef.get();
+        if (seekBar == null) {
+            return;
+        }
+        int max = seekBar.getMax();
+        if (max <= 0) {
+            return;
+        }
+        int progress = gesture.toSeekBarProgress(max);
+        seekBar.setProgress(progress);
+        SeekBar.OnSeekBarChangeListener listener = session.listenerRef.get();
+        if (listener != null) {
+            try {
+                listener.onProgressChanged(seekBar, progress, true);
+            } catch (Exception ex) {
+                Log.e(TAG, "onProgressChanged preview failure", ex);
+            }
+        }
+    }
+
+    private static void restoreNativeScrubberToActualPosition(PlayerSession session) {
+        SeekBar seekBar = session.seekBarRef.get();
+        if (seekBar == null || session.durationMs <= 0L || session.positionMs < 0L) {
+            return;
+        }
+        int max = seekBar.getMax();
+        if (max <= 0) {
+            return;
+        }
+        int progress = (int) Math.max(0L, Math.min(max, Math.round((session.positionMs * (double) max) / session.durationMs)));
+        seekBar.setProgress(progress);
+        SeekBar.OnSeekBarChangeListener listener = session.listenerRef.get();
+        if (listener != null) {
+            try {
+                listener.onProgressChanged(seekBar, progress, true);
+            } catch (Exception ignored) {
+                // Best-effort restore.
+            }
+        }
+    }
+
+    /**
+     * Temporarily reveals hidden/faded native scrubber and timestamp views while swiping,
+     * saving their original visibility/alpha so they restore cleanly after seek settles.
+     */
+    private static void revealNativeControlsForScrub(ActivityState state, PlayerSession session) {
+        if (state.pendingRestore != null) {
+            MAIN_HANDLER.removeCallbacks(state.pendingRestore);
+            state.pendingRestore = null;
+        }
+        // If we are already holding revealed views from a recent chained swipe, keep them visible.
+        if (!state.revealedViews.isEmpty()) {
+            for (RevealBackup backup : state.revealedViews) {
+                View v = backup.viewRef.get();
+                if (v != null) {
+                    v.animate().setListener(null).cancel();
+                    v.setVisibility(View.VISIBLE);
+                    v.setAlpha(1f);
+                }
+            }
+            return;
+        }
+
+        View controlView = session.controlViewRef.get();
+        SeekBar seekBar = session.seekBarRef.get();
+        if (controlView == null || seekBar == null) {
+            return;
+        }
+
+        // Walk from SeekBar up to controlView.
+        View current = seekBar;
+        int steps = 0;
+        while (current != null && steps < 8) {
+            revealIfHidden(state, current);
+            if (current == controlView) {
+                break;
+            }
+            ViewParent p = current.getParent();
+            current = p instanceof View v ? v : null;
+            steps++;
+        }
+
+        // Also reveal immediate chrome container parent above controlView if it was faded/hidden.
+        ViewParent parent = controlView.getParent();
+        for (int i = 0; i < 2 && parent instanceof View pv; i++) {
+            if (pv.getVisibility() != View.VISIBLE || pv.getAlpha() < 0.99f) {
+                revealIfHidden(state, pv);
+            }
+            parent = pv.getParent();
+        }
+
+        // Reveal sibling timestamp TextViews inside the scrubber container if invisible/faded,
+        // without un-hiding intentionally GONE views such as X's ad countdown TextView.
+        ViewParent sbParent = seekBar.getParent();
+        if (sbParent instanceof ViewGroup vg) {
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                View child = vg.getChildAt(i);
+                if (child instanceof TextView && child.getVisibility() != View.GONE) {
+                    revealIfHidden(state, child);
+                }
+            }
+        }
+    }
+
+    private static void revealIfHidden(ActivityState state, View view) {
+        if (view.getVisibility() == View.VISIBLE && view.getAlpha() >= 0.99f) {
+            return;
+        }
+        for (RevealBackup existing : state.revealedViews) {
+            if (existing.viewRef.get() == view) {
+                return;
+            }
+        }
+        state.revealedViews.add(new RevealBackup(view));
+        view.animate().setListener(null).cancel();
+        view.setVisibility(View.VISIBLE);
+        view.setAlpha(1f);
+    }
+
+    private static void scheduleRestoreRevealedControls(ActivityState state) {
+        if (state.revealedViews.isEmpty()) {
+            return;
+        }
+        if (state.pendingRestore != null) {
+            MAIN_HANDLER.removeCallbacks(state.pendingRestore);
+        }
+        state.pendingRestore = () -> {
+            state.pendingRestore = null;
+            List<RevealBackup> copy = new ArrayList<>(state.revealedViews);
+            state.revealedViews.clear();
+            for (RevealBackup backup : copy) {
+                View v = backup.viewRef.get();
+                if (v == null) {
+                    continue;
+                }
+                v.animate().setListener(null).cancel();
+                if (backup.originalVisibility != View.VISIBLE || backup.originalAlpha < 0.99f) {
+                    v.animate()
+                            .alpha(backup.originalVisibility == View.VISIBLE ? backup.originalAlpha : 0f)
+                            .setDuration(180L)
+                            .withEndAction(() -> {
+                                v.setVisibility(backup.originalVisibility);
+                                v.setAlpha(backup.originalAlpha);
+                            })
+                            .start();
+                }
+            }
+        };
+        MAIN_HANDLER.postDelayed(state.pendingRestore, REVEAL_RESTORE_DELAY_MS);
+    }
+
+    private static void restoreRevealedControlsImmediate(ActivityState state) {
+        if (state.pendingRestore != null) {
+            MAIN_HANDLER.removeCallbacks(state.pendingRestore);
+            state.pendingRestore = null;
+        }
+        if (state.revealedViews.isEmpty()) {
+            return;
+        }
+        for (RevealBackup backup : state.revealedViews) {
+            View v = backup.viewRef.get();
+            if (v != null) {
+                v.animate().setListener(null).cancel();
+                v.setVisibility(backup.originalVisibility);
+                v.setAlpha(backup.originalAlpha);
+            }
+        }
+        state.revealedViews.clear();
+    }
+
+    private static boolean commitSeek(PlayerSession session, long targetMs, int seekBarProgress) {
         Object player = session.playerRef.get();
         if (player == null) {
             return false;
@@ -359,15 +583,18 @@ public final class XVideoSwipeController {
                 return false;
             }
             seekMethod.invoke(player, targetMs);
-            // Update cached position & seekbar immediately so chained swipes while paused stay accurate.
             session.positionMs = targetMs;
             session.lastUpdatedMs = SystemClock.uptimeMillis();
             SeekBar seekBar = session.seekBarRef.get();
-            if (seekBar != null && session.durationMs > 0L) {
-                int max = seekBar.getMax();
-                if (max > 0) {
-                    int progress = (int) Math.max(0L, Math.min(max, (targetMs * max) / session.durationMs));
-                    seekBar.setProgress(progress);
+            if (seekBar != null && seekBarProgress >= 0) {
+                seekBar.setProgress(seekBarProgress);
+                SeekBar.OnSeekBarChangeListener listener = session.listenerRef.get();
+                if (listener != null) {
+                    try {
+                        listener.onProgressChanged(seekBar, seekBarProgress, true);
+                    } catch (Exception ignored) {
+                        // Best-effort label sync.
+                    }
                 }
             }
             return true;
@@ -425,11 +652,6 @@ public final class XVideoSwipeController {
         return best;
     }
 
-    /**
-     * Checks that the control view's enclosing laid-out page container is currently on-screen,
-     * even when the control overlay itself has auto-hidden (GONE/INVISIBLE).
-     * Prevents offscreen cached ViewPager/RecyclerView pages from triggering on images or adjacent videos.
-     */
     private static boolean isControlViewOnActivePage(View controlView, int screenW, int screenH) {
         View candidate = controlView;
         int steps = 0;
@@ -441,11 +663,10 @@ public final class XVideoSwipeController {
         if (candidate == null || candidate.getWidth() <= 0 || candidate.getHeight() <= 0) {
             return false;
         }
-        // Check that no ancestor page container above the control view is GONE/INVISIBLE.
         View walk = candidate;
         int parentSteps = 0;
         while (walk != null && parentSteps < 8) {
-            if (walk != controlView && walk.getVisibility() != View.VISIBLE) {
+            if (walk != controlView && walk.getVisibility() == View.GONE) {
                 return false;
             }
             ViewParent p = walk.getParent();
@@ -524,6 +745,9 @@ public final class XVideoSwipeController {
     }
 
     private static void performSubtleHaptic(Activity activity) {
+        if (!XVideoSwipeSettings.isHapticFeedback(activity)) {
+            return;
+        }
         Window window = activity.getWindow();
         View decor = window != null ? window.getDecorView() : null;
         if (decor != null) {
@@ -549,244 +773,4 @@ public final class XVideoSwipeController {
     private static int dp(Context context, int value) {
         return Math.round(value * context.getResources().getDisplayMetrics().density);
     }
-
-    // -------------------------------------------------------------------------
-    // Floating Dark-Glass Seek HUD Overlay
-    // -------------------------------------------------------------------------
-
-    private static void updateHud(Activity activity, ActivityState state) {
-        if (activity.isFinishing() || activity.isDestroyed()) {
-            return;
-        }
-        if (state.hud == null) {
-            state.hud = new HudOverlay(activity);
-        }
-        state.hud.showOrUpdate(
-                activity,
-                state.gesture.getTargetPosition(),
-                state.gesture.getDuration(),
-                state.gesture.getDeltaMs(),
-                state.gesture.getProgressPermille()
-        );
-    }
-
-    private static void fadeOutHud(ActivityState state) {
-        if (state.hud != null) {
-            state.hud.fadeOut();
-        }
-    }
-
-    private static void hideHudImmediate(ActivityState state) {
-        if (state.hud != null) {
-            state.hud.dismissImmediate();
-        }
-    }
-
-    private static final class HudOverlay {
-        final PopupWindow popup;
-        final LinearLayout root;
-        final TextView deltaBadge;
-        final TextView targetTimeView;
-        final TextView totalTimeView;
-        final View progressFill;
-        final View progressRest;
-        final GradientDrawable fillBg;
-        final GradientDrawable deltaBg;
-        @Nullable
-        Runnable pendingDismiss;
-
-        HudOverlay(Activity activity) {
-            root = new LinearLayout(activity);
-            root.setOrientation(LinearLayout.VERTICAL);
-            root.setGravity(Gravity.CENTER_HORIZONTAL);
-            root.setPadding(dp(activity, 20), dp(activity, 13), dp(activity, 20), dp(activity, 14));
-            root.setBackground(createGradientRect(
-                    COLOR_HUD_TOP,
-                    COLOR_HUD_BOTTOM,
-                    dp(activity, 20),
-                    dp(activity, 1),
-                    COLOR_HUD_BORDER
-            ));
-            root.setElevation(dp(activity, 16));
-
-            deltaBg = createSolidRect(0x281D9BF0, dp(activity, 99));
-            deltaBadge = new TextView(activity);
-            deltaBadge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-            deltaBadge.setTypeface(Typeface.DEFAULT_BOLD);
-            deltaBadge.setFontFeatureSettings("tnum");
-            deltaBadge.setPadding(dp(activity, 10), dp(activity, 3), dp(activity, 10), dp(activity, 3));
-            deltaBadge.setBackground(deltaBg);
-            LinearLayout.LayoutParams deltaParams = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            deltaParams.bottomMargin = dp(activity, 6);
-            root.addView(deltaBadge, deltaParams);
-
-            LinearLayout timeRow = new LinearLayout(activity);
-            timeRow.setOrientation(LinearLayout.HORIZONTAL);
-            timeRow.setGravity(Gravity.CENTER_VERTICAL | Gravity.BOTTOM);
-            root.addView(timeRow, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-            targetTimeView = new TextView(activity);
-            targetTimeView.setTextColor(COLOR_TEXT_PRIMARY);
-            targetTimeView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 26);
-            targetTimeView.setTypeface(Typeface.DEFAULT_BOLD);
-            targetTimeView.setFontFeatureSettings("tnum");
-            timeRow.addView(targetTimeView);
-
-            totalTimeView = new TextView(activity);
-            totalTimeView.setTextColor(COLOR_TEXT_MUTED);
-            totalTimeView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-            totalTimeView.setFontFeatureSettings("tnum");
-            LinearLayout.LayoutParams totalParams = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            totalParams.setMarginStart(dp(activity, 6));
-            totalParams.bottomMargin = dp(activity, 3);
-            timeRow.addView(totalTimeView, totalParams);
-
-            LinearLayout track = new LinearLayout(activity);
-            track.setOrientation(LinearLayout.HORIZONTAL);
-            track.setBackground(createSolidRect(COLOR_TRACK_BG, dp(activity, 99)));
-            LinearLayout.LayoutParams trackParams = new LinearLayout.LayoutParams(
-                    dp(activity, 156), dp(activity, 4));
-            trackParams.topMargin = dp(activity, 10);
-            root.addView(track, trackParams);
-
-            fillBg = createSolidRect(COLOR_ACCENT_FWD, dp(activity, 99));
-            progressFill = new View(activity);
-            progressFill.setBackground(fillBg);
-            track.addView(progressFill, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0f));
-
-            progressRest = new View(activity);
-            track.addView(progressRest, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1000f));
-
-            popup = new PopupWindow(
-                    root,
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                    false
-            );
-            popup.setTouchable(false);
-            popup.setFocusable(false);
-            popup.setClippingEnabled(true);
-            popup.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-        }
-
-        void showOrUpdate(Activity activity, long targetMs, long durationMs, long deltaMs, int permille) {
-            if (pendingDismiss != null) {
-                MAIN_HANDLER.removeCallbacks(pendingDismiss);
-                pendingDismiss = null;
-            }
-            root.animate().cancel();
-
-            String deltaText = XVideoSwipeGesture.formatDelta(deltaMs);
-            int accent;
-            int badgeBgColor;
-            String prefix;
-            if (deltaMs > 500L) {
-                accent = COLOR_ACCENT_FWD;
-                badgeBgColor = 0x2B1D9BF0;
-                prefix = "» ";
-            } else if (deltaMs < -500L) {
-                accent = COLOR_ACCENT_BWD;
-                badgeBgColor = 0x2BFF5A5F;
-                prefix = "« ";
-            } else {
-                accent = COLOR_ACCENT_ZERO;
-                badgeBgColor = 0x20FFFFFF;
-                prefix = "";
-            }
-            deltaBadge.setText(prefix + deltaText);
-            deltaBadge.setTextColor(accent);
-            deltaBg.setColor(badgeBgColor);
-            fillBg.setColor(accent);
-
-            targetTimeView.setText(XVideoSwipeGesture.formatPosition(targetMs));
-            totalTimeView.setText("/ " + XVideoSwipeGesture.formatPosition(durationMs));
-
-            int fillWeight = Math.max(0, Math.min(1000, permille));
-            ((LinearLayout.LayoutParams) progressFill.getLayoutParams()).weight = fillWeight;
-            ((LinearLayout.LayoutParams) progressRest.getLayoutParams()).weight = 1000 - fillWeight;
-            progressFill.requestLayout();
-
-            if (!popup.isShowing()) {
-                Window window = activity.getWindow();
-                View decor = window != null ? window.getDecorView() : null;
-                if (decor == null || decor.getWindowToken() == null) {
-                    return;
-                }
-                root.setAlpha(0f);
-                root.setScaleX(0.92f);
-                root.setScaleY(0.92f);
-                popup.showAtLocation(decor, Gravity.CENTER, 0, 0);
-                root.animate()
-                        .alpha(1f)
-                        .scaleX(1f)
-                        .scaleY(1f)
-                        .setDuration(110L)
-                        .setInterpolator(new DecelerateInterpolator())
-                        .start();
-            } else {
-                root.setAlpha(1f);
-                root.setScaleX(1f);
-                root.setScaleY(1f);
-            }
-        }
-
-        void fadeOut() {
-            if (!popup.isShowing()) {
-                return;
-            }
-            if (pendingDismiss != null) {
-                MAIN_HANDLER.removeCallbacks(pendingDismiss);
-            }
-            pendingDismiss = () -> root.animate()
-                    .alpha(0f)
-                    .scaleX(0.94f)
-                    .scaleY(0.94f)
-                    .setDuration(150L)
-                    .withEndAction(this::dismissImmediate)
-                    .start();
-            MAIN_HANDLER.postDelayed(pendingDismiss, 120L);
-        }
-
-        void dismissImmediate() {
-            if (pendingDismiss != null) {
-                MAIN_HANDLER.removeCallbacks(pendingDismiss);
-                pendingDismiss = null;
-            }
-            root.animate().cancel();
-            try {
-                if (popup.isShowing()) {
-                    popup.dismiss();
-                }
-            } catch (Exception ignored) {
-                // Ignore detached window cleanup errors.
-            }
-        }
-
-        private static GradientDrawable createSolidRect(int fillColor, int radiusPx) {
-            GradientDrawable drawable = new GradientDrawable();
-            drawable.setShape(GradientDrawable.RECTANGLE);
-            drawable.setCornerRadius(radiusPx);
-            drawable.setColor(fillColor);
-            return drawable;
-        }
-
-        private static GradientDrawable createGradientRect(
-                int startColor, int endColor, int radiusPx, int strokeWidthPx, int strokeColor
-        ) {
-            GradientDrawable drawable = new GradientDrawable(
-                    GradientDrawable.Orientation.TL_BR,
-                    new int[]{startColor, endColor}
-            );
-            drawable.setShape(GradientDrawable.RECTANGLE);
-            drawable.setCornerRadius(radiusPx);
-            if (strokeWidthPx > 0) {
-                drawable.setStroke(strokeWidthPx, strokeColor);
-            }
-            return drawable;
-        }
-    }
 }
-

@@ -7,16 +7,14 @@
 
 package app.morphe.extension.xgestures;
 
-import java.util.Locale;
-
 /**
  * Pure Java state machine for horizontal swipe-to-seek in X video players.
- * Top 1/3 passes through to X's native gestures (dismiss/switch);
- * bottom 2/3 intercepts horizontal swipes and commits seek only on finger release.
+ * The top fraction passes through to X's native gestures (dismiss/switch);
+ * the bottom area intercepts horizontal swipes and commits seek only on finger release.
  */
 public final class XVideoSwipeGesture {
     public static final float DEFAULT_SECONDS_PER_CM = 10.0f;
-    public static final float TOP_PASSTHROUGH_RATIO = 1.0f / 3.0f;
+    public static final int DEFAULT_TOP_ZONE_PERCENT = 33;
 
     private enum State { IDLE, PENDING, SEEKING, PASSTHROUGH, CANCELLED }
 
@@ -38,12 +36,15 @@ public final class XVideoSwipeGesture {
             float horizontalDpi,
             float fallbackDpi,
             float secondsPerCm,
+            int topZonePercent,
+            boolean invertDirection,
             long positionMs,
             long durationMs
     ) {
         reset();
         float height = bottom - top;
-        float splitY = top + height * TOP_PASSTHROUGH_RATIO;
+        int clampedTopPct = Math.max(10, Math.min(60, topZonePercent));
+        float splitY = top + height * (clampedTopPct / 100.0f);
         if (height <= 0f || y < splitY || y >= bottom || durationMs <= 0L || positionMs < 0L) {
             state = State.PASSTHROUGH;
             return;
@@ -61,7 +62,8 @@ public final class XVideoSwipeGesture {
         startX = x;
         startY = y;
         touchSlop = Math.max(1f, slop);
-        millisecondsPerPixel = secondsPerCm * 1000.0 * 2.54 / dpi;
+        double direction = invertDirection ? -1.0 : 1.0;
+        millisecondsPerPixel = direction * secondsPerCm * 1000.0 * 2.54 / dpi;
         duration = durationMs;
         startPosition = Math.max(0L, Math.min(positionMs, durationMs));
         targetPosition = startPosition;
@@ -128,16 +130,12 @@ public final class XVideoSwipeGesture {
         return duration;
     }
 
-    public long getDeltaMs() {
-        return targetPosition - startPosition;
-    }
-
-    public int getProgressPermille() {
-        if (duration <= 0L) {
+    public int toSeekBarProgress(int maxProgress) {
+        if (duration <= 0L || maxProgress <= 0) {
             return 0;
         }
         long clamped = Math.max(0L, Math.min(duration, targetPosition));
-        return (int) Math.round((clamped * 1000.0) / duration);
+        return (int) Math.round((clamped * (double) maxProgress) / duration);
     }
 
     /** Cancels an active gesture (e.g. rotation or multi-touch zoom) while swallowing the remainder. */
@@ -150,31 +148,4 @@ public final class XVideoSwipeGesture {
     public void reset() {
         state = State.IDLE;
     }
-
-    public static String formatPosition(long positionMs) {
-        long seconds = Math.max(0L, positionMs) / 1000L;
-        long hours = seconds / 3600L;
-        long minutes = (seconds / 60L) % 60L;
-        long secs = seconds % 60L;
-        if (hours > 0L) {
-            return String.format(Locale.ROOT, "%d:%02d:%02d", hours, minutes, secs);
-        }
-        return String.format(Locale.ROOT, "%02d:%02d", minutes, secs);
-    }
-
-    public static String formatDelta(long deltaMs) {
-        long totalSec = Math.round(deltaMs / 1000.0);
-        if (totalSec == 0L) {
-            return "0s";
-        }
-        String sign = totalSec > 0L ? "+" : "-";
-        long absSec = Math.abs(totalSec);
-        if (absSec < 60L) {
-            return sign + absSec + "s";
-        }
-        long mins = absSec / 60L;
-        long secs = absSec % 60L;
-        return String.format(Locale.ROOT, "%s%d:%02d", sign, mins, secs);
-    }
 }
-
