@@ -1,3 +1,9 @@
+## [2.8.0](https://github.com/ducanh95ht/morphe-patches/compare/v2.7.0...v2.8.0) (2026-12-07)
+
+### ✨ New Features
+
+* **X:** Use native scrubber for video swipe and add in-app X settings ([3eccb6f](https://github.com/ducanh95ht/morphe-patches/commit/3eccb6f899169ffd9fc7dd53b6f84602f4752b1e))
+
 ## [2.7.0](https://github.com/ducanh95ht/morphe-patches/compare/v2.6.0...v2.7.0) (2026-12-07)
 
 ### ✨ New Features

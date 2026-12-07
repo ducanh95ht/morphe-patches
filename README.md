@@ -35,7 +35,7 @@ All modifications made by Morphe, along with their dates, can be found in the Gi
 ## 🩹 Patches list
 
 <!-- PATCHES_START -->
-> **[v2.7.0](https://github.com/ducanh95ht/morphe-patches/releases/tag/v2.7.0)**&nbsp;&nbsp;•&nbsp;&nbsp;`main`&nbsp;&nbsp;•&nbsp;&nbsp;291 patches total
+> **[v2.8.0](https://github.com/ducanh95ht/morphe-patches/releases/tag/v2.8.0)**&nbsp;&nbsp;•&nbsp;&nbsp;`main`&nbsp;&nbsp;•&nbsp;&nbsp;291 patches total
 <details>
 <summary>📦 YouTube Music&nbsp;&nbsp;•&nbsp;&nbsp;67 patches</summary>
 <br>
@@ -369,7 +369,7 @@ All modifications made by Morphe, along with their dates, can be found in the Gi
 
 | 💊&nbsp;Patch | 📜&nbsp;Description | ⚙️&nbsp;Options |
 |----------|----------------|-----------|
-| [Video swipe to seek](#video-swipe-to-seek) | Keeps native horizontal swipe in the top 1/3 of X video players and turns horizontal swipe in the bottom 2/3 into seek-on-release with a floating HUD. |  |
+| [Video swipe to seek](#video-swipe-to-seek) | Keeps native horizontal swipe in the top zone of X video players and turns horizontal swipe in the bottom zone into seek-on-release driving X's native progress bar and timestamp, with configurable settings in X Settings. |  |
 
 </details>
 
